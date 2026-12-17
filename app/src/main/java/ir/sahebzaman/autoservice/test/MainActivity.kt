@@ -30,8 +30,20 @@ sealed class Screen {
     object Customers : Screen()
     object Reminders : Screen()
     object SmsSetup : Screen()
+    object Invoices : Screen()
+    object Catalog : Screen()
     class Form(val customer: Customer?) : Screen()
     class Detail(val id: Long) : Screen()
+    class InvoiceForm(val customer: Customer) : Screen()
+    class InvoiceDetail(val id: Long, val backTo: Screen) : Screen()
+}
+
+fun parentOf(s: Screen): Screen = when (s) {
+    is Screen.InvoiceForm -> Screen.Detail(s.customer.id)
+    is Screen.InvoiceDetail -> s.backTo
+    is Screen.Detail -> Screen.Customers
+    is Screen.Form -> Screen.Customers
+    else -> Screen.Home
 }
 
 class MainActivity : ComponentActivity() {
@@ -64,7 +76,7 @@ fun App(db: Db) {
     var refresh by remember { mutableIntStateOf(0) }
 
     BackHandler(enabled = screen !is Screen.Home) {
-        screen = Screen.Home
+        screen = parentOf(screen)
     }
 
     when (val s = screen) {
@@ -97,7 +109,31 @@ fun App(db: Db) {
                 refresh++
                 screen = Screen.Customers
             },
-            onSmsSetup = { screen = Screen.SmsSetup }
+            onSmsSetup = { screen = Screen.SmsSetup },
+            onNewInvoice = { screen = Screen.InvoiceForm(it) },
+            onOpenInvoice = { screen = Screen.InvoiceDetail(it, Screen.Detail(s.id)) }
+        )
+        is Screen.Invoices -> InvoicesScreen(
+            db, refresh,
+            onBack = { screen = Screen.Home },
+            onOpen = { screen = Screen.InvoiceDetail(it, Screen.Invoices) }
+        )
+        is Screen.Catalog -> CatalogScreen(db, onBack = { screen = Screen.Home })
+        is Screen.InvoiceForm -> InvoiceFormScreen(
+            db, s.customer,
+            onBack = { screen = Screen.Detail(s.customer.id) },
+            onSaved = { id ->
+                refresh++
+                screen = Screen.InvoiceDetail(id, Screen.Detail(s.customer.id))
+            }
+        )
+        is Screen.InvoiceDetail -> InvoiceDetailScreen(
+            db, s.id,
+            onBack = { screen = s.backTo },
+            onDeleted = {
+                refresh++
+                screen = s.backTo
+            }
         )
     }
 }

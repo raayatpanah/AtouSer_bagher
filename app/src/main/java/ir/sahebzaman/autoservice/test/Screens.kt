@@ -91,12 +91,16 @@ fun StatusText(text: String, ok: Boolean) {
 @Composable
 fun HomeScreen(db: Db, refresh: Int, go: (Screen) -> Unit) {
     val total = remember(refresh) { db.count() }
-    val due = remember(refresh) {
+    val dueCount = remember(refresh) {
         db.all().count { c ->
             val d = daysUntil(c.nextDate)
             d != null && d <= 7
         }
     }
+    val invs = remember(refresh) { db.invoices() }
+    val sum = invs.sumOf { it.finalAmount }
+    val debt = invs.sumOf { it.balance }
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -109,21 +113,31 @@ fun HomeScreen(db: Db, refresh: Int, go: (Screen) -> Unit) {
         Text("امروز: " + fa(todayShamsi()))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatCard(Modifier.weight(1f), "مشتریان", fa(total.toString()))
-            StatCard(Modifier.weight(1f), "سرویس‌های نزدیک/سررسید", fa(due.toString()))
+            StatCard(Modifier.weight(1f), "سرویس‌های ثبت‌شده", fa(invs.size.toString()))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatCard(Modifier.weight(1f), "جمع مبالغ", money(sum))
+            StatCard(Modifier.weight(1f), "مانده بدهی‌ها", money(debt))
         }
         Button(onClick = { go(Screen.Form(null)) }, modifier = Modifier.fillMaxWidth()) {
             Text("ثبت مشتری جدید")
         }
         Button(onClick = { go(Screen.Customers) }, modifier = Modifier.fillMaxWidth()) {
-            Text("فهرست و جستجوی مشتریان (نام، موبایل، پلاک)")
+            Text("فهرست مشتریان و ثبت سرویس (جستجو: نام، موبایل، پلاک)")
+        }
+        Button(onClick = { go(Screen.Invoices) }, modifier = Modifier.fillMaxWidth()) {
+            Text("فاکتورها و سوابق سرویس")
         }
         Button(onClick = { go(Screen.Reminders) }, modifier = Modifier.fillMaxWidth()) {
-            Text("یادآوری سرویس‌ها")
+            Text("یادآوری سرویس‌ها (" + fa(dueCount.toString()) + ")")
+        }
+        Button(onClick = { go(Screen.Catalog) }, modifier = Modifier.fillMaxWidth()) {
+            Text("قیمت خدمات")
         }
         Button(onClick = { go(Screen.SmsSetup) }, modifier = Modifier.fillMaxWidth()) {
             Text("تنظیمات و آزمایش پیامک")
         }
-        Text("به‌زودی: خدمات و فاکتور، چاپ PDF، اسکن پلاک، گزارش درآمد، پشتیبان‌گیری")
+        Text("به‌زودی: چاپ فاکتور و PDF، گزارش درآمد، اسکن پلاک، پشتیبان‌گیری")
     }
 }
 
@@ -131,10 +145,10 @@ fun HomeScreen(db: Db, refresh: Int, go: (Screen) -> Unit) {
 fun StatCard(modifier: Modifier, label: String, value: String) {
     Card(modifier = modifier) {
         Column(
-            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+            modifier = Modifier.padding(12.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(label)
         }
     }
@@ -250,10 +264,13 @@ fun DetailScreen(
     onBack: () -> Unit,
     onEdit: (Customer) -> Unit,
     onDeleted: () -> Unit,
-    onSmsSetup: () -> Unit
+    onSmsSetup: () -> Unit,
+    onNewInvoice: (Customer) -> Unit,
+    onOpenInvoice: (Long) -> Unit
 ) {
     val ctx = LocalContext.current
     val c = remember(id) { db.get(id) }
+    val invs = remember(id) { db.invoices(id) }
     var status by remember { mutableStateOf("") }
     var ok by remember { mutableStateOf(true) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -280,6 +297,8 @@ fun DetailScreen(
         }
     }
 
+    val debt = invs.sumOf { it.balance }
+
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Header("پرونده مشتری", onBack)
         Card(modifier = Modifier.fillMaxWidth()) {
@@ -293,6 +312,33 @@ fun DetailScreen(
                 if (c.notes.isNotEmpty()) Text("توضیحات: " + c.notes)
             }
         }
+
+        Button(
+            onClick = { onNewInvoice(c) },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+        ) { Text("ثبت سرویس و فاکتور جدید") }
+
+        Text("سوابق سرویس و فاکتورها", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+        if (invs.isEmpty()) {
+            Text("هنوز فاکتوری ثبت نشده است.")
+        } else {
+            Text(
+                "مانده بدهی کل: " + money(debt),
+                color = if (debt > 0) RedColor else Color.Unspecified
+            )
+            invs.forEach { inv ->
+                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("فاکتور " + fa(inv.number.toString()) + " — " + fa(inv.date), fontWeight = FontWeight.Bold)
+                        Text("مبلغ: " + money(inv.finalAmount) + "   مانده: " + money(inv.balance))
+                        Text("خدمات: " + inv.items.joinToString("، ") { it.name })
+                        TextButton(onClick = { onOpenInvoice(inv.id) }) { Text("مشاهده فاکتور") }
+                    }
+                }
+            }
+        }
+
+        Text("پیامک", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
         StatusText(status, ok)
         Button(onClick = { sendSms(WELCOME_TEXT) }, modifier = Modifier.fillMaxWidth()) {
             Text("ارسال پیامک خوشامدگویی")
@@ -300,15 +346,6 @@ fun DetailScreen(
         Button(onClick = { sendSms(REMINDER_TEXT) }, modifier = Modifier.fillMaxWidth()) {
             Text("ارسال پیامک یادآوری سرویس")
         }
-        OutlinedButton(
-            onClick = {
-                if (!SmsHelper.openSmsApp(ctx, c.phone, WELCOME_TEXT)) {
-                    ok = false
-                    status = "برنامه پیامک پیدا نشد"
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("باز کردن در برنامه پیامک گوشی (بدون نیاز به مجوز)") }
         TextButton(onClick = onSmsSetup) { Text("مشکل در ارسال؟ تنظیمات پیامک") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { onEdit(c) }, modifier = Modifier.weight(1f)) { Text("ویرایش") }
@@ -320,7 +357,7 @@ fun DetailScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("حذف مشتری") },
-            text = { Text("پرونده «" + c.name + "» حذف شود؟") },
+            text = { Text("پرونده «" + c.name + "» همراه با همه فاکتورها و پرداخت‌هایش حذف شود؟") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false

@@ -112,3 +112,35 @@ fun daysUntil(shamsi: String): Int? {
         null
     }
 }
+
+fun money(v: Long): String {
+    val s = String.format(Locale.US, "%,d", v).replace(",", "٬")
+    return fa(s) + " تومان"
+}
+
+fun parseMoney(s: String): Long {
+    val d = toLatin(s).filter { it in '0'..'9' }
+    if (d.isEmpty()) return 0L
+    return d.take(12).toLongOrNull() ?: 0L
+}
+
+fun digitsOnly(s: String): String = toLatin(s).filter { it in '0'..'9' }
+
+/** متن پیامک اطلاع‌رسانی سرویس، از روی خدمات تیک‌خورده فاکتور */
+fun buildServiceSms(inv: Invoice): String {
+    val names = inv.items.filter { it.smsShow }.map { it.name }
+    val sb = StringBuilder()
+    if (inv.km.isNotEmpty()) {
+        sb.append("سرویس خودروی شما در کیلومتر ").append(fa(inv.km)).append(" انجام شد.")
+    } else {
+        sb.append("سرویس خودروی شما انجام شد.")
+    }
+    if (names.isNotEmpty()) {
+        sb.append("\nخدمات انجام‌شده: ").append(names.joinToString("، "))
+    }
+    if (inv.nextKm.isNotEmpty()) {
+        sb.append("\nکیلومتر سرویس بعدی: ").append(fa(inv.nextKm))
+    }
+    sb.append("\nاتوسرویس صاحب الزمان ").append(fa("09130759970"))
+    return sb.toString()
+}
