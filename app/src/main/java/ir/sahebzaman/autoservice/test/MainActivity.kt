@@ -34,6 +34,7 @@ sealed class Screen {
     object Catalog : Screen()
     object Reports : Screen()
     object Debtors : Screen()
+    object Backup : Screen()
     class Form(val customer: Customer?) : Screen()
     class Detail(val id: Long) : Screen()
     class InvoiceForm(val customer: Customer) : Screen()
@@ -121,6 +122,11 @@ fun App(db: Db) {
             onOpen = { screen = Screen.InvoiceDetail(it, Screen.Invoices) }
         )
         is Screen.Catalog -> CatalogScreen(db, onBack = { screen = Screen.Home })
+        is Screen.Backup -> BackupScreen(
+            db,
+            onBack = { screen = Screen.Home },
+            onRestored = { refresh++ }
+        )
         is Screen.Reports -> ReportsScreen(db, refresh, onBack = { screen = Screen.Home })
         is Screen.Debtors -> DebtorsScreen(
             db, refresh,

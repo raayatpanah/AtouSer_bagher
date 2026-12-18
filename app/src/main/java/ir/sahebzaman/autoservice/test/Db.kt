@@ -311,4 +311,38 @@ class Db(context: Context) : SQLiteOpenHelper(context, "autoservice.db", null, 2
         }
         return out
     }
+
+    // ------------------------------------------------------------ پشتیبان‌گیری
+
+    /** ساخت نسخه کامل و یک‌تکه از پایگاه داده در فایل داده‌شده */
+    fun backupTo(f: java.io.File) {
+        if (f.exists()) f.delete()
+        writableDatabase.execSQL("VACUUM INTO '" + f.absolutePath.replace("'", "''") + "'")
+    }
+
+    /** جایگزینی پایگاه داده فعلی با فایل پشتیبان. در صورت خطا متن خطا، وگرنه null */
+    fun restoreFrom(ctx: Context, src: java.io.File): String? {
+        try {
+            val t = SQLiteDatabase.openDatabase(src.path, null, SQLiteDatabase.OPEN_READONLY)
+            var count = 0
+            try {
+                t.rawQuery(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('customers','invoices','invoice_items','payments','catalog')",
+                    null
+                ).use { count = it.count }
+            } finally {
+                t.close()
+            }
+            if (count != 5) return "این فایل، پشتیبان این برنامه نیست"
+        } catch (e: Exception) {
+            return "فایل انتخاب‌شده معتبر نیست"
+        }
+        close()
+        val target = ctx.getDatabasePath("autoservice.db")
+        for (suffix in listOf("", "-wal", "-shm", "-journal")) {
+            java.io.File(target.path + suffix).delete()
+        }
+        src.copyTo(target, overwrite = true)
+        return null
+    }
 }

@@ -2,6 +2,8 @@ package ir.sahebzaman.autoservice.test
 
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -143,7 +145,9 @@ fun HomeScreen(db: Db, refresh: Int, go: (Screen) -> Unit) {
         Button(onClick = { go(Screen.SmsSetup) }, modifier = Modifier.fillMaxWidth()) {
             Text("تنظیمات و آزمایش پیامک")
         }
-        Text("به‌زودی: اسکن پلاک با دوربین، پشتیبان‌گیری و بازیابی اطلاعات")
+        Button(onClick = { go(Screen.Backup) }, modifier = Modifier.fillMaxWidth()) {
+            Text("پشتیبان‌گیری و بازیابی اطلاعات")
+        }
     }
 }
 
@@ -210,6 +214,32 @@ fun FormScreen(db: Db, existing: Customer?, onBack: () -> Unit, onDone: () -> Un
     var visit by remember { mutableStateOf(existing?.visitDate ?: todayShamsi()) }
     var next by remember { mutableStateOf(existing?.nextDate ?: "") }
     var error by remember { mutableStateOf("") }
+    val ctx = LocalContext.current
+    var ocrMsg by remember { mutableStateOf("") }
+    var camUri by remember { mutableStateOf<Uri?>(null) }
+
+    fun runOcr(uri: Uri) {
+        ocrMsg = "در حال تشخیص پلاک…"
+        PlateOcr.recognize(ctx, uri) { suggestion, raw, err ->
+            if (err != null) {
+                ocrMsg = err
+            } else if (suggestion.isEmpty()) {
+                ocrMsg = "پلاک تشخیص داده نشد. لطفاً دستی وارد کنید."
+            } else {
+                plate = suggestion
+                ocrMsg = "نتیجه تشخیص در کادر پلاک قرار گرفت؛ آن را بررسی کنید و به‌جای «؟» حرف پلاک را بنویسید. متن خام: " +
+                    raw.replace("\n", " ")
+            }
+        }
+    }
+
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val u = camUri
+        if (success && u != null) runOcr(u) else ocrMsg = "عکسی گرفته نشد"
+    }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) runOcr(uri)
+    }
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Header(if (existing == null) "ثبت مشتری جدید" else "ویرایش مشتری", onBack)
@@ -218,6 +248,29 @@ fun FormScreen(db: Db, existing: Customer?, onBack: () -> Unit, onDone: () -> Un
         Field("نوع خودرو", carType) { carType = it }
         Field("مدل خودرو", carModel) { carModel = it }
         Field("شماره پلاک", plate) { plate = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    try {
+                        val dir = File(ctx.cacheDir, "plates")
+                        dir.mkdirs()
+                        val f = File(dir, "plate.jpg")
+                        f.delete()
+                        val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
+                        camUri = u
+                        takePicture.launch(u)
+                    } catch (e: Exception) {
+                        ocrMsg = "باز کردن دوربین ممکن نشد: " + (e.message ?: "")
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) { Text("اسکن پلاک با دوربین") }
+            OutlinedButton(
+                onClick = { pickImage.launch("image/*") },
+                modifier = Modifier.weight(1f)
+            ) { Text("انتخاب عکس پلاک") }
+        }
+        StatusText(ocrMsg, true)
         Field("توضیحات", notes, singleLine = false) { notes = it }
         Field("تاریخ مراجعه (مثال ۱۴۰۵/۰۹/۲۵)", visit) { visit = it }
         Field("تاریخ سرویس بعدی (اختیاری)", next) { next = it }
