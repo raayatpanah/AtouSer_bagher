@@ -131,13 +131,19 @@ fun HomeScreen(db: Db, refresh: Int, go: (Screen) -> Unit) {
         Button(onClick = { go(Screen.Reminders) }, modifier = Modifier.fillMaxWidth()) {
             Text("یادآوری سرویس‌ها (" + fa(dueCount.toString()) + ")")
         }
+        Button(onClick = { go(Screen.Reports) }, modifier = Modifier.fillMaxWidth()) {
+            Text("گزارش درآمد")
+        }
+        Button(onClick = { go(Screen.Debtors) }, modifier = Modifier.fillMaxWidth()) {
+            Text("بدهکاران")
+        }
         Button(onClick = { go(Screen.Catalog) }, modifier = Modifier.fillMaxWidth()) {
             Text("قیمت خدمات")
         }
         Button(onClick = { go(Screen.SmsSetup) }, modifier = Modifier.fillMaxWidth()) {
             Text("تنظیمات و آزمایش پیامک")
         }
-        Text("به‌زودی: چاپ فاکتور و PDF، گزارش درآمد، اسکن پلاک، پشتیبان‌گیری")
+        Text("به‌زودی: اسکن پلاک با دوربین، پشتیبان‌گیری و بازیابی اطلاعات")
     }
 }
 

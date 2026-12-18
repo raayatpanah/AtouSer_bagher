@@ -212,6 +212,8 @@ fun InvoiceDetailScreen(db: Db, id: Long, onBack: () -> Unit, onDeleted: () -> U
     var status by remember { mutableStateOf("") }
     var ok by remember { mutableStateOf(true) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var pdfMsg by remember { mutableStateOf("") }
+    var pdfOk by remember { mutableStateOf(true) }
 
     if (inv == null) {
         Column {
@@ -219,6 +221,28 @@ fun InvoiceDetailScreen(db: Db, id: Long, onBack: () -> Unit, onDeleted: () -> U
             Text("فاکتور پیدا نشد.")
         }
         return
+    }
+
+    fun pdfAction(kind: Int) {
+        try {
+            val f = InvoicePdf.create(ctx, inv, customer)
+            if (kind == 0) {
+                InvoicePdf.print(ctx, f, "فاکتور " + inv.number)
+                pdfOk = true
+                pdfMsg = "پنجره چاپ باز شد. برای ذخیره PDF گزینه «Save as PDF» را انتخاب کنید."
+            } else if (kind == 1) {
+                val saved = InvoicePdf.saveToDownloads(ctx, f)
+                pdfOk = saved
+                pdfMsg = if (saved) "فایل در پوشه Downloads/AutoService ذخیره شد." else "ذخیره فایل ناموفق بود."
+            } else {
+                InvoicePdf.share(ctx, f)
+                pdfOk = true
+                pdfMsg = ""
+            }
+        } catch (e: Exception) {
+            pdfOk = false
+            pdfMsg = "خطا در ساخت PDF: " + (e.message ?: e.javaClass.simpleName)
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -279,6 +303,16 @@ fun InvoiceDetailScreen(db: Db, id: Long, onBack: () -> Unit, onDeleted: () -> U
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("ثبت پرداخت") }
+        }
+
+        Text("چاپ و PDF", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+        StatusText(pdfMsg, pdfOk)
+        Button(onClick = { pdfAction(0) }, modifier = Modifier.fillMaxWidth()) { Text("چاپ فاکتور") }
+        OutlinedButton(onClick = { pdfAction(1) }, modifier = Modifier.fillMaxWidth()) {
+            Text("ذخیره PDF در پوشه Downloads")
+        }
+        OutlinedButton(onClick = { pdfAction(2) }, modifier = Modifier.fillMaxWidth()) {
+            Text("اشتراک‌گذاری PDF (واتساپ، ایتا و ...)")
         }
 
         Text("پیامک اطلاع‌رسانی سرویس", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))

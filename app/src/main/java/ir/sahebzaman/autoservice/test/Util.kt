@@ -144,3 +144,5 @@ fun buildServiceSms(inv: Invoice): String {
     sb.append("\nاتوسرویس صاحب الزمان ").append(fa("09130759970"))
     return sb.toString()
 }
+
+fun num(v: Long): String = fa(String.format(Locale.US, "%,d", v).replace(",", "٬"))

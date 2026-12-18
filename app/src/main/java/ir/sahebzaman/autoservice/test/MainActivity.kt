@@ -32,6 +32,8 @@ sealed class Screen {
     object SmsSetup : Screen()
     object Invoices : Screen()
     object Catalog : Screen()
+    object Reports : Screen()
+    object Debtors : Screen()
     class Form(val customer: Customer?) : Screen()
     class Detail(val id: Long) : Screen()
     class InvoiceForm(val customer: Customer) : Screen()
@@ -119,6 +121,12 @@ fun App(db: Db) {
             onOpen = { screen = Screen.InvoiceDetail(it, Screen.Invoices) }
         )
         is Screen.Catalog -> CatalogScreen(db, onBack = { screen = Screen.Home })
+        is Screen.Reports -> ReportsScreen(db, refresh, onBack = { screen = Screen.Home })
+        is Screen.Debtors -> DebtorsScreen(
+            db, refresh,
+            onBack = { screen = Screen.Home },
+            onOpenCustomer = { screen = Screen.Detail(it) }
+        )
         is Screen.InvoiceForm -> InvoiceFormScreen(
             db, s.customer,
             onBack = { screen = Screen.Detail(s.customer.id) },
